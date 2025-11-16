@@ -1,6 +1,6 @@
 # 1.建環境（conda / Python 3.10）
 
-把畫布裡的 environment.yml 存到專案資料夾的根目錄（例如 miniworld/）
+把專案裡的 environment.yml 存到專案資料夾的根目錄（例如 miniworld/）
 開啟終端機：
 conda --version
 conda env create -f environment.yml

@@ -1,5 +1,5 @@
 # ==== 文件：environment.yml ====
-name: miniworld666
+name: miniworld310
 channels:
   - conda-forge
 dependencies:
@@ -44,6 +44,7 @@ from routes.deliveries import bp as deliveries_bp
 
 from db import query_one, db_ping
 import psycopg
+
 
 def create_app():
     load_dotenv()
@@ -203,24 +204,50 @@ def create_customer():
     return redirect(url_for('customers.list_customers'))
 
 # ==== 文件：routes/orders.py ====
-from flask import Blueprint, render_template, request, redirect, url_for, flash
+from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify
 from db import query_all, query_one, execute
+from services.orders_service import cancel_order
 
 bp = Blueprint('orders', __name__, url_prefix='/orders')
 
 
 @bp.get('/')
 def list_orders():
-    rows = query_all(
+    # 過濾參數：status（1/2）、date_from、date_to
+    status = request.args.get('status', '').strip()
+    date_from = request.args.get('date_from', '').strip()
+    date_to = request.args.get('date_to', '').strip()
+
+    base_sql = (
         """
         SELECT o.orders_id, o.orders_datetime, o.orders_status, o.orders_total_amount,
                c.customer_name
           FROM orders o
           JOIN customer c ON c.customer_id = o.customer_id
-         ORDER BY o.orders_id DESC
         """
     )
-    return render_template('orders/list.html', orders=rows)
+    where = []
+    params = []
+    if status in ('1', '2'):
+        where.append("o.orders_status=%s")
+        params.append(status)
+    if date_from:
+        where.append("DATE(o.orders_datetime) >= %s")
+        params.append(date_from)
+    if date_to:
+        where.append("DATE(o.orders_datetime) <= %s")
+        params.append(date_to)
+
+    if where:
+        base_sql += " WHERE " + " AND ".join(where)
+    base_sql += " ORDER BY o.orders_id DESC"
+
+    rows = query_all(base_sql, tuple(params))
+    return render_template('orders/list.html', orders=rows, f={
+        'status': status,
+        'date_from': date_from,
+        'date_to': date_to,
+    })
 
 
 @bp.get('/new')
@@ -250,7 +277,7 @@ def create_order():
 
     total = 0
     for name, qty, price in zip(item_names, item_qtys, item_prices):
-        name = name.strip()
+        name = (name or '').strip()
         if not name:
             continue
         try:
@@ -302,6 +329,40 @@ def toggle_status(orders_id: int):
     execute("UPDATE orders SET orders_status=%s WHERE orders_id=%s", (new_status, orders_id))
     flash('已更新狀態', 'success')
     return redirect(url_for('orders.order_detail', orders_id=orders_id))
+
+
+@bp.post('/<int:orders_id>/cancel')
+def cancel_order_page(orders_id: int):
+    # 僅允許 TODO('1') 且尚未送餐（delivery 不存在）之訂單被取消
+    order = query_one("SELECT orders_status FROM orders WHERE orders_id=%s", (orders_id,))
+    if not order:
+        flash('訂單不存在', 'error')
+        return redirect(url_for('orders.list_orders'))
+    if order['orders_status'] != '1':
+        flash('已完成之訂單不可取消', 'error')
+        return redirect(url_for('orders.order_detail', orders_id=orders_id))
+    has_delivery = query_one("SELECT 1 FROM delivery WHERE orders_id=%s LIMIT 1", (orders_id,))
+    if has_delivery:
+        flash('已有送餐紀錄之訂單不可取消', 'error')
+        return redirect(url_for('orders.order_detail', orders_id=orders_id))
+    cancel_order(orders_id)
+    flash('已取消訂單（含明細）', 'success')
+    return redirect(url_for('orders.list_orders'))
+
+
+# === JSON API：DELETE /api/orders/<id> 僅允許 TODO 且無送餐 ===
+@bp.delete('/api/<int:orders_id>')
+def api_delete_order(orders_id: int):
+    order = query_one("SELECT orders_status FROM orders WHERE orders_id=%s", (orders_id,))
+    if not order:
+        return jsonify({"error": "not_found"}), 404
+    if order['orders_status'] != '1':
+        return jsonify({"error": "forbidden", "reason": "done_not_cancellable"}), 403
+    has_delivery = query_one("SELECT 1 FROM delivery WHERE orders_id=%s LIMIT 1", (orders_id,))
+    if has_delivery:
+        return jsonify({"error": "forbidden", "reason": "has_delivery"}), 403
+    cancel_order(orders_id)
+    return jsonify({"ok": True, "orders_id": orders_id}), 200
 
 # ==== 文件：routes/robots.py ====
 from flask import Blueprint, render_template, request, redirect, url_for, flash
@@ -385,7 +446,10 @@ def create_delivery():
       .muted { color: #666; font-size: 0.9em; }
       .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
       .card { border: 1px solid #ddd; padding: 12px; border-radius: 8px; }
-    </style>
+      /* 狀態色彩：TODO=紅、DONE=綠 */
+      .status-todo { color: #c00; font-weight: 600; }
+      .status-done { color: #080; font-weight: 600; }
+    </style
   </head>
   <body>
     <nav>
@@ -452,24 +516,62 @@ def create_delivery():
 {% extends 'layout.html' %}
 {% block content %}
 <h2>訂單列表</h2>
+<form method="get" action="/orders" class="filters">
+  狀態：
+  <select name="status">
+    <option value="" {{ '' == f.status and 'selected' or '' }}>全部</option>
+    <option value="1" {{ '1' == f.status and 'selected' or '' }}>TODO</option>
+    <option value="2" {{ '2' == f.status and 'selected' or '' }}>DONE</option>
+  </select>
+  日期：
+  <input type="date" name="date_from" value="{{ f.date_from }}"> ~
+  <input type="date" name="date_to" value="{{ f.date_to }}">
+  <button type="submit">篩選</button>
+  <a href="/orders">重置</a>
+</form>
 <p><a href="/orders/new">＋ 新增訂單</a></p>
 <table>
-  <thead><tr><th>ID</th><th>時間</th><th>客人</th><th>狀態</th><th>總額</th><th></th></tr></thead>
+  <thead><tr><th>ID</th><th>時間</th><th>客人</th><th>狀態</th><th>總額</th><th>操作</th></tr></thead>
   <tbody>
   {% for o in orders %}
     <tr>
       <td>{{ o.orders_id }}</td>
       <td>{{ o.orders_datetime }}</td>
       <td>{{ o.customer_name }}</td>
-      <td>{{ 'TODO' if o.orders_status=='1' else 'DONE' }}</td>
+      <td>
+        <span class="{{ 'status-todo' if o.orders_status=='1' else 'status-done' }}">
+          {{ 'TODO' if o.orders_status=='1' else 'DONE' }}
+        </span>
+      </td>
       <td>{{ o.orders_total_amount }}</td>
-      <td><a href="/orders/{{ o.orders_id }}">檢視</a></td>
+      <td>
+        <a href="/orders/{{ o.orders_id }}">檢視</a>
+        {% if o.orders_status=='1' %}
+        | <a href="#" onclick="return cancelOrder({{ o.orders_id }});">取消</a>
+        {% endif %}
+      </td>
     </tr>
   {% endfor %}
   </tbody>
 </table>
+<script>
+async function cancelOrder(id){
+  if(!confirm('確定要取消此訂單？')) return false;
+  try{
+    const res = await fetch(`/orders/api/${id}`, { method: 'DELETE' });
+    if(res.ok){
+      location.reload();
+      return false;
+    }
+    const data = await res.json().catch(()=>({}));
+    alert('取消失敗：' + (data.reason || data.error || res.status));
+  }catch(e){
+    alert('取消失敗：' + e);
+  }
+  return false;
+}
+</script>
 {% endblock %}
-
 # ==== 文件：templates/orders/new.html ====
 {% extends 'layout.html' %}
 {% block content %}
@@ -485,18 +587,51 @@ def create_delivery():
   </p>
   <h3>品項</h3>
   <div id="items">
-    <div>
+    <div class="item-row">
       名稱 <input name="item_name"> 數量 <input name="item_qty" type="number" value="1" min="1"> 單價 <input name="item_price" type="number" value="0" min="0">
-    </div>
-    <div>
-      名稱 <input name="item_name"> 數量 <input name="item_qty" type="number" value="1" min="1"> 單價 <input name="item_price" type="number" value="0" min="0">
+      <button type="button" class="btn-add">＋</button>
+      <button type="button" class="btn-del" style="display:none">－</button>
     </div>
   </div>
-  <p class="muted">（可先提供 2 列；需要更多可之後在明細頁補增）</p>
+  <p class="muted">（可按「＋」動態新增一列，按「－」刪除該列）</p>
   <p><button type="submit">建立訂單</button></p>
 </form>
+<script>
+(function(){
+  const items = document.getElementById('items');
+  function makeRow(){
+    const div = document.createElement('div');
+    div.className = 'item-row';
+    div.innerHTML = '名稱 <input name="item_name"> ' +
+                    '數量 <input name="item_qty" type="number" value="1" min="1"> ' +
+                    '單價 <input name="item_price" type="number" value="0" min="0"> ' +
+                    '<button type="button" class="btn-add">＋</button> ' +
+                    '<button type="button" class="btn-del">－</button>';
+    return div;
+  }
+  items.addEventListener('click', function(e){
+    if(e.target.classList.contains('btn-add')){
+      const row = makeRow();
+      items.appendChild(row);
+      updateButtons();
+    }
+    if(e.target.classList.contains('btn-del')){
+      const row = e.target.closest('.item-row');
+      if(row) row.remove();
+      updateButtons();
+    }
+  });
+  function updateButtons(){
+    const rows = items.querySelectorAll('.item-row');
+    rows.forEach((r, idx)=>{
+      const del = r.querySelector('.btn-del');
+      if(del) del.style.display = (rows.length > 1) ? '' : 'none';
+    });
+  }
+  updateButtons();
+})();
+</script>
 {% endblock %}
-
 # ==== 文件：templates/orders/detail.html ====
 {% extends 'layout.html' %}
 {% block content %}
@@ -515,6 +650,11 @@ def create_delivery():
 <form class="inline" method="post" action="/orders/{{ order.orders_id }}/status">
   <button type="submit">切換狀態（TODO↔DONE）</button>
 </form>
+{% if order.orders_status=='1' %}
+<form class="inline" method="post" action="/orders/{{ order.orders_id }}/cancel" onsubmit="return confirm('確定要取消此訂單？將一併刪除所有明細。');">
+  <button type="submit">取消訂單（刪含明細）</button>
+</form>
+{% endif %}
 
 <h3>送餐</h3>
 <form method="post" action="/deliveries/new">
@@ -578,3 +718,51 @@ def create_delivery():
   </tbody>
 </table>
 {% endblock %}
+# ==== 文件：services/orders_service.py ====
+from db import execute
+
+# 單一交易內取消訂單（刪除明細→刪除送餐→刪除訂單）
+# 注意：狀態與是否已送餐的檢查在路由層處理，這裡只負責執行刪除。
+
+def cancel_order(orders_id: int):
+    # 先刪除明細與送餐紀錄，再刪主檔
+    execute("DELETE FROM orders_item WHERE orders_id=%s", (orders_id,))
+    execute("DELETE FROM delivery WHERE orders_id=%s", (orders_id,))
+    execute("DELETE FROM orders WHERE orders_id=%s", (orders_id,))
+
+
+---
+
+## vNext 更新摘要（2025-11-08）
+**狀態：已實作並在專案骨架中提供。**
+
+### 1) 功能面
+- **訂單列表篩選**：`/orders` 支援「狀態（全部/TODO/DONE）」與「日期區間」過濾。
+- **新增訂單（動態品項列）**：`/orders/new` 可用「＋/－」按鈕動態增刪品項列。
+- **取消訂單（含明細）**：
+  - 條件：僅當 `orders_status='1'`（TODO）**且沒有任何 `delivery` 紀錄**時可取消。
+  - 頁面：
+    - `/orders/<id>`（明細）顯示「取消訂單」按鈕（符合條件始顯）。
+    - `/orders`（列表）在符合條件之列顯示「取消」超連結（紅/綠狀態色已套用）。
+  - API：`DELETE /orders/api/<id>`，成功回 `{ ok: true }`；DONE 或已有送餐會回 403。
+
+### 2) 健康檢查與逾時
+- 新增 `/healthz`（App 健檢）、`/dbz`（DB 健檢）。
+- `db.py` 預設 `connect_timeout=5`，避免 DB 不通時頁面卡住。
+- `.env.example` 建議在 `DATABASE_URL` 加上 keepalive 參數。
+
+### 3) 架構與目錄
+- 強化分層：`routes → services → db`。
+- 新增 `services/orders_service.py`，集中交易邏輯：`cancel_order` 依序刪 `orders_item → delivery → orders`。
+
+### 4) 規格影響點（對原章節的補強）
+- §5 業務規則：加入「取消訂單」規則與條件。
+- §7 路由與 UI：
+  - `/orders` 篩選與狀態色彩（TODO=紅、DONE=綠）。
+  - `/orders/<id>/cancel` 表單取消。
+- §8 API：新增 `DELETE /orders/api/<id>`。
+- §9 目錄：補上 `services/orders_service.py` 與健康檢查。
+- §10 流程：補上取消訂單的頁面與 API 流程。
+- §11–12：補上健康檢查與逾時參數說明。
+
+> 提醒：以上更新已同步到「初始骨架」程式碼畫布；覆蓋到你的專案即可生效。

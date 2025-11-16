@@ -19,7 +19,7 @@ def create_app():
 
     # 註冊藍圖
     app.register_blueprint(customers_bp)
-    app.register_blueprint(orders_bp)
+    app.register_blueprint(orders_bp)``
     app.register_blueprint(robots_bp)
     app.register_blueprint(deliveries_bp)
 
