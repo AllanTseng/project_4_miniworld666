@@ -1,0 +1,46 @@
+{% extends 'layout.html' %}
+{% block content %}
+<h2>訂單 #{{ order.orders_id }}</h2>
+<p>客人：{{ order.customer_name }}　時間：{{ order.orders_datetime }}　狀態：<strong>{{ 'TODO' if order.orders_status=='1' else 'DONE' }}</strong></p>
+<h3>品項</h3>
+<table>
+  <thead><tr><th>名稱</th><th>數量</th><th>單價</th></tr></thead>
+  <tbody>
+    {% for it in items %}
+      <tr><td>{{ it.item_name }}</td><td>{{ it.item_qty }}</td><td>{{ it.item_price }}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+<p>總額：<strong>{{ order.orders_total_amount }}</strong></p>
+<form class="inline" method="post" action="/orders/{{ order.orders_id }}/status">
+  <button type="submit">切換狀態（TODO↔DONE）</button>
+</form>
+{% if order.orders_status=='1' %}
+<form class="inline" method="post" action="/orders/{{ order.orders_id }}/cancel" onsubmit="return confirm('確定要取消此訂單？將一併刪除所有明細。');">
+  <button type="submit">取消訂單（刪含明細）</button>
+</form>
+{% endif %}
+
+<h3>送餐</h3>
+<form method="post" action="/deliveries/new">
+  <input type="hidden" name="orders_id" value="{{ order.orders_id }}">
+  <p>機器人：
+    <select name="robot_id">
+      {% for r in robots %}
+        <option value="{{ r.robot_id }}">{{ r.robot_model }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit">建立送餐紀錄</button>
+  </p>
+</form>
+
+<h4>送餐紀錄</h4>
+<table>
+  <thead><tr><th>ID</th><th>時間</th><th>機器人</th></tr></thead>
+  <tbody>
+    {% for d in deliveries %}
+      <tr><td>{{ d.delivery_id }}</td><td>{{ d.delivery_datetime }}</td><td>{{ d.robot_model }}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

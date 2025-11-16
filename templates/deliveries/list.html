@@ -1,0 +1,12 @@
+{% extends 'layout.html' %}
+{% block content %}
+<h2>送餐紀錄</h2>
+<table>
+  <thead><tr><th>ID</th><th>時間</th><th>訂單</th><th>機器人</th></tr></thead>
+  <tbody>
+    {% for d in deliveries %}
+      <tr><td>{{ d.delivery_id }}</td><td>{{ d.delivery_datetime }}</td><td>{{ d.orders_id }}</td><td>{{ d.robot_model }}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

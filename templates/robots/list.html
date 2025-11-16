@@ -1,0 +1,13 @@
+{% extends 'layout.html' %}
+{% block content %}
+<h2>機器人</h2>
+<p><a href="/robots/new">＋ 新增機器人</a></p>
+<table>
+  <thead><tr><th>ID</th><th>型號</th></tr></thead>
+  <tbody>
+    {% for r in robots %}
+      <tr><td>{{ r.robot_id }}</td><td>{{ r.robot_model }}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

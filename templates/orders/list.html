@@ -1,0 +1,59 @@
+{% extends 'layout.html' %}
+{% block content %}
+<h2>訂單列表</h2>
+<form method="get" action="/orders" class="filters">
+  狀態：
+  <select name="status">
+    <option value="" {{ '' == f.status and 'selected' or '' }}>全部</option>
+    <option value="1" {{ '1' == f.status and 'selected' or '' }}>TODO</option>
+    <option value="2" {{ '2' == f.status and 'selected' or '' }}>DONE</option>
+  </select>
+  日期：
+  <input type="date" name="date_from" value="{{ f.date_from }}"> ~
+  <input type="date" name="date_to" value="{{ f.date_to }}">
+  <button type="submit">篩選</button>
+  <a href="/orders">重置</a>
+</form>
+<p><a href="/orders/new">＋ 新增訂單</a></p>
+<table>
+  <thead><tr><th>ID</th><th>時間</th><th>客人</th><th>狀態</th><th>總額</th><th>操作</th></tr></thead>
+  <tbody>
+  {% for o in orders %}
+    <tr>
+      <td>{{ o.orders_id }}</td>
+      <td>{{ o.orders_datetime }}</td>
+      <td>{{ o.customer_name }}</td>
+      <td>
+        <span class="{{ 'status-todo' if o.orders_status=='1' else 'status-done' }}">
+          {{ 'TODO' if o.orders_status=='1' else 'DONE' }}
+        </span>
+      </td>
+      <td>{{ o.orders_total_amount }}</td>
+      <td>
+        <a href="/orders/{{ o.orders_id }}">檢視</a>
+        {% if o.orders_status=='1' %}
+        | <a href="#" onclick="return cancelOrder({{ o.orders_id }});">取消</a>
+        {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<script>
+async function cancelOrder(id){
+  if(!confirm('確定要取消此訂單？')) return false;
+  try{
+    const res = await fetch(`/orders/api/${id}`, { method: 'DELETE' });
+    if(res.ok){
+      location.reload();
+      return false;
+    }
+    const data = await res.json().catch(()=>({}));
+    alert('取消失敗：' + (data.reason || data.error || res.status));
+  }catch(e){
+    alert('取消失敗：' + e);
+  }
+  return false;
+}
+</script>
+{% endblock %}

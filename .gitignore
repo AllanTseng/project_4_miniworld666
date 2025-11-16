@@ -1,3 +1,7 @@
-__pycache__/
-.DS_Store
 .env
+__pycache__/
+.conda/
+.venv/
+*.pyc
+*.pyo
+*.pyd

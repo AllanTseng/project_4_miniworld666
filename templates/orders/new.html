@@ -1,0 +1,59 @@
+{% extends 'layout.html' %}
+{% block content %}
+<h2>新增訂單</h2>
+<form method="post" action="/orders/new">
+  <p>客人：
+    <select name="customer_id" required>
+      <option value="">-- 請選擇 --</option>
+      {% for c in customers %}
+        <option value="{{ c.customer_id }}">{{ c.customer_name }} (#{{ c.customer_id }})</option>
+      {% endfor %}
+    </select>
+  </p>
+  <h3>品項</h3>
+  <div id="items">
+    <div class="item-row">
+      名稱 <input name="item_name"> 數量 <input name="item_qty" type="number" value="1" min="1"> 單價 <input name="item_price" type="number" value="0" min="0">
+      <button type="button" class="btn-add">＋</button>
+      <button type="button" class="btn-del" style="display:none">－</button>
+    </div>
+  </div>
+  <p class="muted">（可按「＋」動態新增一列，按「－」刪除該列）</p>
+  <p><button type="submit">建立訂單</button></p>
+</form>
+<script>
+(function(){
+  const items = document.getElementById('items');
+  function makeRow(){
+    const div = document.createElement('div');
+    div.className = 'item-row';
+    div.innerHTML = '名稱 <input name="item_name"> ' +
+                    '數量 <input name="item_qty" type="number" value="1" min="1"> ' +
+                    '單價 <input name="item_price" type="number" value="0" min="0"> ' +
+                    '<button type="button" class="btn-add">＋</button> ' +
+                    '<button type="button" class="btn-del">－</button>';
+    return div;
+  }
+  items.addEventListener('click', function(e){
+    if(e.target.classList.contains('btn-add')){
+      const row = makeRow();
+      items.appendChild(row);
+      updateButtons();
+    }
+    if(e.target.classList.contains('btn-del')){
+      const row = e.target.closest('.item-row');
+      if(row) row.remove();
+      updateButtons();
+    }
+  });
+  function updateButtons(){
+    const rows = items.querySelectorAll('.item-row');
+    rows.forEach((r, idx)=>{
+      const del = r.querySelector('.btn-del');
+      if(del) del.style.display = (rows.length > 1) ? '' : 'none';
+    });
+  }
+  updateButtons();
+})();
+</script>
+{% endblock %}

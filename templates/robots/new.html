@@ -1,0 +1,8 @@
+{% extends 'layout.html' %}
+{% block content %}
+<h2>新增機器人</h2>
+<form method="post" action="/robots/new">
+  <p>型號：<input name="robot_model" required></p>
+  <p><button type="submit">送出</button></p>
+</form>
+{% endblock %}

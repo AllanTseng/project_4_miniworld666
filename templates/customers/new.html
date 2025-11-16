@@ -1,0 +1,9 @@
+{% extends 'layout.html' %}
+{% block content %}
+<h2>新增客人</h2>
+<form method="post" action="/customers/new">
+  <p>名稱：<input name="customer_name" required></p>
+  <p>桌號：<input name="customer_table_no" type="number" min="1"></p>
+  <p><button type="submit">送出</button></p>
+</form>
+{% endblock %}

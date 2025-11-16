@@ -1,0 +1,10 @@
+name: miniworld666
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10
+  - pip
+  - pip:
+      - Flask>=3.0
+      - psycopg[binary]>=3.1
+      - python-dotenv>=1.0
