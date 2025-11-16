@@ -1,6 +1,10 @@
 # 1.建環境（conda / Python 3.10）
 
+<<<<<<< HEAD
 把專案裡的 environment.yml 存到專案資料夾的根目錄（例如 miniworld/）
+=======
+把畫布裡的 environment.yml 存到專案資料夾的根目錄（例如 miniworld/）
+>>>>>>> ff30840ba4b100282c57b2d6aa04fc832feb7d91
 開啟終端機：
 conda --version
 conda env create -f environment.yml
@@ -45,4 +49,8 @@ git add .
 git commit -m "init: flask miniworld (conda py310)"
 git branch -M main
 git remote add origin <你的 GitHub repo URL>
+<<<<<<< HEAD
 git push -u origin main
+=======
+git push -u origin main
+>>>>>>> ff30840ba4b100282c57b2d6aa04fc832feb7d91
